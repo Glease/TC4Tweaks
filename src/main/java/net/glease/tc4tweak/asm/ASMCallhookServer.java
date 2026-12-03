@@ -28,6 +28,7 @@ import net.glease.tc4tweak.modules.infusionRecipe.InfusionRecipeGetOutput;
 import net.glease.tc4tweak.modules.manaBean.GolemPlantManaBeanFix;
 import net.glease.tc4tweak.modules.objectTag.GetObjectTags;
 import net.glease.tc4tweak.modules.visrelay.SavedLinkHandler;
+import net.glease.tc4tweak.modules.visrelay.VisNetLookup;
 import net.glease.tc4tweak.network.NetworkedConfiguration;
 import net.glease.tc4tweak.network.TileHoleSyncPacket;
 import net.minecraft.block.Block;
@@ -203,6 +204,11 @@ public class ASMCallhookServer {
     @Callhook(adder = AIItemPickupVisitor.class, module = ASMConstants.Modules.ExploitFix)
     public static Entity onlyIfAlive(Entity sus) {
         return sus != null && sus.isEntityAlive() ? sus : null;
+    }
+
+    @Callhook(adder = VisNetHandlerVisitor.class, module = ASMConstants.Modules.Optimization)
+    public static ArrayList<Object[]> findClosestNodes(TileVisNode target, TileVisNode parent, ArrayList<Object[]> in) {
+        return VisNetLookup.findClosestNodes(target, parent, in);
     }
 
     @Callhook(adder = VisNetHandlerVisitor.class, module = ASMConstants.Modules.Optimization)
