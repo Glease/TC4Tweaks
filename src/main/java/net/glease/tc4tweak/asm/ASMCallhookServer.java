@@ -212,6 +212,11 @@ public class ASMCallhookServer {
     }
 
     @Callhook(adder = VisNetHandlerVisitor.class, module = ASMConstants.Modules.Optimization)
+    public static void calculateNearbyNodes(World world, int x, int y, int z) {
+        VisNetLookup.calculateNearbyNodes(world, x, y, z);
+    }
+
+    @Callhook(adder = VisNetHandlerVisitor.class, module = ASMConstants.Modules.Optimization)
     public static boolean canNodeBeSeen(TileVisNode source, TileVisNode target) {
         World world = source.getWorldObj();
         Vec3 v1 = Vec3.createVectorHelper((double) source.xCoord + 0.5D, (double) source.yCoord + 0.5D, (double) source.zCoord + 0.5D);

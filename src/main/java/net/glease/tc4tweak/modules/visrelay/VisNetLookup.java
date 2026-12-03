@@ -2,12 +2,16 @@ package net.glease.tc4tweak.modules.visrelay;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.HashMap;
 
 import gnu.trove.set.hash.TLongHashSet;
+import net.minecraft.world.World;
+import thaumcraft.api.WorldCoordinates;
 import thaumcraft.api.visnet.TileVisNode;
+import thaumcraft.api.visnet.VisNetHandler;
 
 /**
- * Faster drop-in replacement for VisNetHandler.findClosestNodes (O(1) visited set + fewer allocations).
+ * Faster drop-in replacements for VisNetHandler.findClosestNodes and calculateNearbyNodes (O(1) visited set + fewer allocations).
  */
 public class VisNetLookup {
     // VisNetHandler.inRange but zero alloc
@@ -37,6 +41,52 @@ public class VisNetLookup {
                 float r2 = inRange(child.xCoord, child.yCoord, child.zCoord, target.xCoord, target.yCoord, target.zCoord, target.getRange());
                 if (r2 > 0) in.add(new Object[]{child, r2});
                 findClosestNodes(target, child, in, visited);
+            }
+        }
+    }
+
+    public static void calculateNearbyNodes(World world, int x, int y, int z) {
+        HashMap<WorldCoordinates, WeakReference<TileVisNode>> sourcelist = VisNetHandler.sources.get(world.provider.dimensionId);
+        if (sourcelist == null) return;
+
+        ArrayList<WeakReference<TileVisNode>> cn = new ArrayList<>();
+        for (WeakReference<TileVisNode> root : sourcelist.values()) {
+            if (!VisNetHandler.isNodeValid(root)) continue;
+            TileVisNode source = root.get();
+            ClosestNodeSearch search = new ClosestNodeSearch(x, y, z);
+            search.offer(source, inRange(x, y, z, source.xCoord, source.yCoord, source.zCoord, source.getRange()));
+            search.visitChildren(source);
+            if (search.closest != null) cn.add(new WeakReference<>(search.closest));
+        }
+        SetParentHelper.nearbyNodes.put(new WorldCoordinates(x, y, z, world.provider.dimensionId), cn);
+    }
+
+    // VisNetHandler.getAllChildren + result loop
+    private static class ClosestNodeSearch {
+        final int x, y, z;
+        TileVisNode closest;
+        float dist = Float.MAX_VALUE;
+
+        ClosestNodeSearch(int x, int y, int z) {
+            this.x = x;
+            this.y = y;
+            this.z = z;
+        }
+
+        void offer(TileVisNode node, float d) {
+            if (d > 0 && d < dist) {
+                dist = d;
+                closest = node;
+            }
+        }
+
+        void visitChildren(TileVisNode parent) {
+            for (WeakReference<TileVisNode> ref : parent.getChildren()) {
+                TileVisNode child = ref.get();
+                if (child != null && child.getWorldObj() != null && VisNetHandler.isChunkLoaded(child.getWorldObj(), child.xCoord, child.zCoord)) {
+                    offer(child, inRange(child.xCoord, child.yCoord, child.zCoord, x, y, z, child.getRange()));
+                    visitChildren(child);
+                }
             }
         }
     }

@@ -13,7 +13,7 @@ class VisNetHandlerVisitor extends ClassVisitor {
     @Override
     public MethodVisitor visitMethod(int access, String name, String desc, String signature, String[] exceptions) {
         MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
-        if ("canNodeBeSeen".equals(name) || "findClosestNodes".equals(name)) {
+        if ("canNodeBeSeen".equals(name) || "findClosestNodes".equals(name) || "calculateNearbyNodes".equals(name)) {
             ASMUtils.writeOverwrite(ASMCALLHOOKSERVER_INTERNAL_NAME, name, mv, null, desc);
             return null;
         }
