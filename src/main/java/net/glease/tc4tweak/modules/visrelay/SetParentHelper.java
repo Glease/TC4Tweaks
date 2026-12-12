@@ -14,7 +14,7 @@ import static net.glease.tc4tweak.TC4Tweak.log;
 
 public class SetParentHelper {
     private static final ArrayList<WorldCoordinates> cache;
-    private static final HashMap<WorldCoordinates, ArrayList<WeakReference<TileVisNode>>> nearbyNodes;
+    static final HashMap<WorldCoordinates, ArrayList<WeakReference<TileVisNode>>> nearbyNodes;
 
     static {
         try {
