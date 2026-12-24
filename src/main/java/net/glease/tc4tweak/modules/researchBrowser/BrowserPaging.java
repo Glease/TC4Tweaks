@@ -40,9 +40,13 @@ public class BrowserPaging {
         return ConfigurationHandler.INSTANCE.getBrowserHeight() / BUTTON_WIDTH;
     }
 
+    private static boolean isEldritchUnlocked(String player) {
+        return ResearchManager.isResearchComplete(player, "ELDRITCHMINOR");
+    }
+
     private static boolean isEldritchUnlocked(GuiResearchBrowser gui) {
         try {
-            return ResearchManager.isResearchComplete((String) fieldPlayer.get(gui), "ELDRITCHMINOR");
+            return isEldritchUnlocked((String) fieldPlayer.get(gui));
         } catch (ReflectiveOperationException ignored) {
             return true; //assume unlocked
         }
@@ -68,7 +72,7 @@ public class BrowserPaging {
             int toSkip = tabsPerPage * currentPageIndex;
             for (Map.Entry<String, ResearchCategoryList> e : ResearchCategories.researchCategories.entrySet()) {
                 // pretend eldritch tab doesn't exist if ELDRITCHMINOR is not complete
-                if ("ELDRITCH".equals(e.getKey()) && !ResearchManager.isResearchComplete(player, "ELDRITCHMINOR"))
+                if ("ELDRITCH".equals(e.getKey()) && !isEldritchUnlocked(player))
                     continue;
                 // skip tabs not on page
                 if (toSkip > 0) {
@@ -95,6 +99,29 @@ public class BrowserPaging {
         int tabsPerPage = getTabPerSide() * 2;
         currentPageIndex = CommonUtils.clamp(nextIndex, 0, (ResearchCategories.researchCategories.size() + tabsPerPage) / tabsPerPage - 1);
         recalculateCurrentTabs = true;
+    }
+
+    /**
+     * Move to the page that shows {@code category}, if it is visible in the tab list for {@code player}.
+     *
+     * @return true if the category is visible and the page has been updated; false otherwise
+     */
+    static boolean setPageForCategory(String player, String category) {
+        if (category == null)
+            return false;
+        int tabsPerPage = getTabPerSide() * 2;
+        int index = 0;
+        for (String key : ResearchCategories.researchCategories.keySet()) {
+            // pretend eldritch tab doesn't exist if ELDRITCHMINOR is not complete
+            if ("ELDRITCH".equals(key) && !isEldritchUnlocked(player))
+                continue;
+            if (key.equals(category)) {
+                setPage(index / tabsPerPage);
+                return true;
+            }
+            index++;
+        }
+        return false;
     }
 
     public static void init() {

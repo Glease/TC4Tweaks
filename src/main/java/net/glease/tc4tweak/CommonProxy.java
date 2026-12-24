@@ -24,7 +24,10 @@ import net.minecraft.item.ItemStack;
 import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.world.World;
+import thaumcraft.api.aspects.AspectList;
 import thaumcraft.api.research.ResearchCategories;
+import thaumcraft.api.research.ResearchItem;
+import thaumcraft.api.research.ResearchPage;
 import thaumcraft.common.config.ConfigItems;
 import thaumcraft.common.entities.projectile.EntityPrimalArrow;
 
@@ -89,8 +92,22 @@ public class CommonProxy {
     }
 
     private void addDummyCategories(int amount, String categoryPrefix) {
+        int[] cols = {0, 6, 3, -3, 6};
+        int[] rows = {0, 0, 4, 4, 8};
+
+        ResourceLocation icon = new ResourceLocation("thaumcraft", "textures/items/thaumonomiconcheat.png");
+        ResourceLocation background = new ResourceLocation("thaumcraft", "textures/gui/gui_researchback.png");
         for (int i = 0; i < amount; i++) {
-            ResearchCategories.registerCategory(categoryPrefix + i, new ResourceLocation("thaumcraft", "textures/items/thaumonomiconcheat.png"), new ResourceLocation("thaumcraft", "textures/gui/gui_researchback.png"));
+            String category = categoryPrefix + i;
+            ResearchCategories.registerCategory(category, icon, background);
+            for (int j = 0; j < cols.length; j++) {
+                new DummyResearchItem(category + "_" + j, category, "Dummy " + category + "-" + j,
+                        cols[j], rows[j], icon)
+                        .setPages(new ResearchPage("Dummy research page"))
+                        .setAutoUnlock()
+                        .setRound()
+                        .registerResearchItem();
+            }
         }
     }
 
@@ -100,6 +117,20 @@ public class CommonProxy {
             // no point sending config over to a local client
             TC4Tweak.INSTANCE.CHANNEL.sendTo(new MessageSendConfiguration(), (EntityPlayerMP) e.player);
             TC4Tweak.INSTANCE.CHANNEL.sendTo(new MessageSendConfigurationV2(), (EntityPlayerMP) e.player);
+        }
+    }
+
+    private static class DummyResearchItem extends ResearchItem {
+        private final String name;
+
+        private DummyResearchItem(String key, String category, String name, int column, int row, ResourceLocation icon) {
+            super(key, category, new AspectList(), column, row, 1, icon);
+            this.name = name;
+        }
+
+        @Override
+        public String getName() {
+            return name;
         }
     }
 }

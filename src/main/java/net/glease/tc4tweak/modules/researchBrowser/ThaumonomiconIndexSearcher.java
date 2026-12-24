@@ -164,7 +164,19 @@ public class ThaumonomiconIndexSearcher {
                             int selected = clicked + listDisplayOffset;
                             if (selected < searchResults.size()) {
                                 ResearchItem item = ResearchCategories.getResearch(searchResults.get(selected).research);
-                                event.gui.mc.displayGuiScreen(new GuiResearchRecipe(item, 0, item.displayColumn, item.displayRow));
+                                if (item != null) {
+                                    String player = event.gui.mc.thePlayer.getCommandSenderName();
+                                    if (BrowserPaging.setPageForCategory(player, item.category))
+                                        Utils.setActiveCategory(item.category);
+                                    // Node icon center is drawn at:
+                                    //   width / 2 - browserWidth / 2 + 27 + displayColumn * 24 - guiMapX
+                                    //   height / 2 - browserHeight / 2 + 28 + displayRow * 24 - guiMapY
+                                    // Solve for guiMapX / guiMapY to center the icon on screen.
+                                    // TODO if we ever implement that browser zooming feature this will most probably need to be changed
+                                    double mapX = item.displayColumn * 24 + 27 - ConfigurationHandler.INSTANCE.getBrowserWidth() / 2.0;
+                                    double mapY = item.displayRow * 24 + 28 - ConfigurationHandler.INSTANCE.getBrowserHeight() / 2.0;
+                                    event.gui.mc.displayGuiScreen(new GuiResearchRecipe(item, 0, mapX, mapY));
+                                }
                             }
                         }
                     } else if (wheel != 0 && mx > (event.gui.width / 2 + ConfigurationHandler.INSTANCE.getBrowserWidth() / 2 + (ResearchCategories.researchCategories.size() > BrowserPaging.getTabPerSide() ? 24 : 2))) {

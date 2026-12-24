@@ -59,6 +59,14 @@ public class CommonUtils {
         }
     }
 
+    public static void reflectSet(Field f, Object instance, Object value) {
+        try {
+            f.set(instance, value);
+        } catch (ReflectiveOperationException e) {
+            throw new AssertionError(e);
+        }
+    }
+
     public static Field getField(Class<?> clazz, String fieldName, int index) {
         try {
             Field f = null;

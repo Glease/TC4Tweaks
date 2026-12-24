@@ -12,4 +12,8 @@ class Utils {
     static String getActiveCategory() {
         return CommonUtils.reflectGet(f_selectedCategory, null);
     }
+
+    static void setActiveCategory(String category) {
+        CommonUtils.reflectSet(f_selectedCategory, null, category);
+    }
 }
