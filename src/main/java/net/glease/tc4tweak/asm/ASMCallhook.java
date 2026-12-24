@@ -12,6 +12,7 @@ import net.glease.tc4tweak.ClientUtils;
 import net.glease.tc4tweak.ConfigurationHandler;
 import net.glease.tc4tweak.modules.researchBrowser.BrowserPaging;
 import net.glease.tc4tweak.modules.researchBrowser.DrawResearchBrowserBorders;
+import net.glease.tc4tweak.modules.researchBrowser.ThaumonomiconIndexSearcher;
 import net.minecraft.client.particle.EffectRenderer;
 import net.minecraft.entity.EntityLivingBase;
 import net.minecraft.item.ItemStack;
@@ -111,6 +112,22 @@ public class ASMCallhook {
     @Callhook(adder = AddHandleMouseInputVisitor.class, module = ASMConstants.Modules.ScrollFix)
     public static void handleMouseInput(GuiResearchRecipe screen) {
         ClientProxy.handleMouseInput(screen);
+    }
+
+    /**
+     * called from {@link GuiResearchBrowser#mouseClicked(int, int, int)}. first arg is this
+     */
+    @Callhook(adder = GuiResearchBrowserVisitor.class, module = ASMConstants.Modules.BiggerResearchBrowser)
+    public static void onResearchBrowserMouseClicked(GuiResearchBrowser gui, int mouseX, int mouseY, int button) {
+        ThaumonomiconIndexSearcher.onMouseClicked(gui, mouseX, mouseY, button);
+    }
+
+    /**
+     * called from {@link GuiResearchBrowser#handleMouseInput()}. first arg is this
+     */
+    @Callhook(adder = AddHandleMouseInputVisitor.class, module = ASMConstants.Modules.BiggerResearchBrowser)
+    public static void handleMouseInput(GuiResearchBrowser gui) {
+        ThaumonomiconIndexSearcher.onMouseWheel(gui);
     }
 
     /**

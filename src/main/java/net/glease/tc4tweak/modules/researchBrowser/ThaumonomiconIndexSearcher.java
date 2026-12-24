@@ -1,13 +1,10 @@
 package net.glease.tc4tweak.modules.researchBrowser;
 
-import java.lang.reflect.Field;
-import java.nio.ByteBuffer;
 import java.util.*;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.TickEvent;
-import net.glease.tc4tweak.CommonUtils;
 import net.glease.tc4tweak.ConfigurationHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
@@ -37,10 +34,7 @@ import thaumcraft.common.config.ConfigItems;
  * Slightly modified to adapt to research browser scaling functionality of this mod.
  */
 public class ThaumonomiconIndexSearcher {
-    private static final int mouseBufferIdent = 17;
     public static ThaumonomiconIndexSearcher instance;
-    private static ByteBuffer mouseBuffer;
-    private static Field f_mouseBuffer;
     private static GuiTextField thaumSearchField;
     private static int listDisplayOffset = 0;
     private static String searchCategory;
@@ -50,15 +44,6 @@ public class ThaumonomiconIndexSearcher {
         instance = new ThaumonomiconIndexSearcher();
         MinecraftForge.EVENT_BUS.register(instance);
         FMLCommonHandler.instance().bus().register(instance);
-        f_mouseBuffer = CommonUtils.getField(Mouse.class, "readBuffer", mouseBufferIdent);
-    }
-
-    private static void initMouseEventBuffer() {
-        try {
-            mouseBuffer = (ByteBuffer) f_mouseBuffer.get(null);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
     }
 
     static int getResultDisplayAreaWidth(GuiScreen gui) {
@@ -131,7 +116,6 @@ public class ThaumonomiconIndexSearcher {
     public void onGuiInit(GuiScreenEvent.InitGuiEvent.Post event) {
         searchResults.clear();
         if (ConfigurationHandler.INSTANCE.isAddResearchSearch() && event.gui.getClass().getName().endsWith("GuiResearchBrowser")) {
-            initMouseEventBuffer();
             int width = ConfigurationHandler.INSTANCE.getBrowserWidth();
             int height = ConfigurationHandler.INSTANCE.getBrowserHeight();
             thaumSearchField = new GuiTextField(event.gui.mc.fontRenderer, event.gui.width / 2, event.gui.height / 2 - height / 2 + 5, Math.min(width / 2 - 20, 120), 13);
@@ -143,53 +127,60 @@ public class ThaumonomiconIndexSearcher {
         }
     }
 
-    @SubscribeEvent
-    public void onGuiPreDraw(GuiScreenEvent.DrawScreenEvent.Pre event) {
-        if (thaumSearchField != null) {
-            boolean cont = mouseBuffer.hasRemaining();
-            if (Mouse.isCreated())
-                if (cont) {
-                    int mx = Mouse.getEventX() * event.gui.width / event.gui.mc.displayWidth;
-                    int my = event.gui.height - Mouse.getEventY() * event.gui.height / event.gui.mc.displayHeight - 1;
-                    int button = Mouse.getEventButton();
-                    int wheel = Mouse.getEventDWheel();
-                    if (Mouse.getEventButtonState()) {
-                        thaumSearchField.mouseClicked(mx, my, button);
-                        if (thaumSearchField.isFocused() && button == 1) {
-                            thaumSearchField.setText("");
-                            searchResults.clear();
-                        } else if (mx > (event.gui.width / 2 + ConfigurationHandler.INSTANCE.getBrowserWidth() / 2 + (ResearchCategories.researchCategories.size() > BrowserPaging.getTabPerSide() ? 24 : 2)) && my > event.gui.height / 2 - ConfigurationHandler.INSTANCE.getBrowserHeight() / 2 && my < event.gui.height / 2 + ConfigurationHandler.INSTANCE.getBrowserHeight() / 2) {
-                            int clicked = my - (event.gui.height / 2 - ConfigurationHandler.INSTANCE.getBrowserHeight() / 2 + 6);
-                            clicked /= 11;
-                            int selected = clicked + listDisplayOffset;
-                            if (selected < searchResults.size()) {
-                                ResearchItem item = ResearchCategories.getResearch(searchResults.get(selected).research);
-                                if (item != null) {
-                                    String player = event.gui.mc.thePlayer.getCommandSenderName();
-                                    if (BrowserPaging.setPageForCategory(player, item.category))
-                                        Utils.setActiveCategory(item.category);
-                                    // Node icon center is drawn at:
-                                    //   width / 2 - browserWidth / 2 + 27 + displayColumn * 24 - guiMapX
-                                    //   height / 2 - browserHeight / 2 + 28 + displayRow * 24 - guiMapY
-                                    // Solve for guiMapX / guiMapY to center the icon on screen.
-                                    // TODO if we ever implement that browser zooming feature this will most probably need to be changed
-                                    double mapX = item.displayColumn * 24 + 27 - ConfigurationHandler.INSTANCE.getBrowserWidth() / 2.0;
-                                    double mapY = item.displayRow * 24 + 28 - ConfigurationHandler.INSTANCE.getBrowserHeight() / 2.0;
-                                    event.gui.mc.displayGuiScreen(new GuiResearchRecipe(item, 0, mapX, mapY));
-                                }
-                            }
-                        }
-                    } else if (wheel != 0 && mx > (event.gui.width / 2 + ConfigurationHandler.INSTANCE.getBrowserWidth() / 2 + (ResearchCategories.researchCategories.size() > BrowserPaging.getTabPerSide() ? 24 : 2))) {
-                        if (wheel < 0)
-                            listDisplayOffset++;
-                        else
-                            listDisplayOffset--;
-                        if (listDisplayOffset > searchResults.size() - 20)
-                            listDisplayOffset = searchResults.size() - 20;
-                        if (listDisplayOffset < 0)
-                            listDisplayOffset = 0;
-                    }
+    /**
+     * Called from {@link thaumcraft.client.gui.GuiResearchBrowser#mouseClicked(int, int, int)} via
+     * {@code ASMCallhook.onResearchBrowserMouseClicked}.
+     */
+    public static void onMouseClicked(GuiScreen gui, int mx, int my, int button) {
+        if (thaumSearchField == null)
+            return;
+        thaumSearchField.mouseClicked(mx, my, button);
+        if (thaumSearchField.isFocused() && button == 1) {
+            thaumSearchField.setText("");
+            searchResults.clear();
+        } else if (mx > (gui.width / 2 + ConfigurationHandler.INSTANCE.getBrowserWidth() / 2 + (ResearchCategories.researchCategories.size() > BrowserPaging.getTabPerSide() ? 24 : 2)) && my > gui.height / 2 - ConfigurationHandler.INSTANCE.getBrowserHeight() / 2 && my < gui.height / 2 + ConfigurationHandler.INSTANCE.getBrowserHeight() / 2) {
+            int clicked = my - (gui.height / 2 - ConfigurationHandler.INSTANCE.getBrowserHeight() / 2 + 6);
+            clicked /= 11;
+            int selected = clicked + listDisplayOffset;
+            if (selected < searchResults.size()) {
+                ResearchItem item = ResearchCategories.getResearch(searchResults.get(selected).research);
+                if (item != null) {
+                    String player = gui.mc.thePlayer.getCommandSenderName();
+                    if (BrowserPaging.setPageForCategory(player, item.category))
+                        Utils.setActiveCategory(item.category);
+                    // Node icon center is drawn at:
+                    //   width / 2 - browserWidth / 2 + 27 + displayColumn * 24 - guiMapX
+                    //   height / 2 - browserHeight / 2 + 28 + displayRow * 24 - guiMapY
+                    // Solve for guiMapX / guiMapY to center the icon on screen.
+                    // TODO if we ever implement that browser zooming feature this will most probably need to be changed
+                    double mapX = item.displayColumn * 24 + 27 - ConfigurationHandler.INSTANCE.getBrowserWidth() / 2.0;
+                    double mapY = item.displayRow * 24 + 28 - ConfigurationHandler.INSTANCE.getBrowserHeight() / 2.0;
+                    gui.mc.displayGuiScreen(new GuiResearchRecipe(item, 0, mapX, mapY));
                 }
+            }
+        }
+    }
+
+    /**
+     * Called from {@link thaumcraft.client.gui.GuiResearchBrowser#handleMouseInput()} via
+     * {@code ASMCallhook.handleMouseInput}.
+     */
+    public static void onMouseWheel(GuiScreen gui) {
+        if (thaumSearchField == null)
+            return;
+        int wheel = Mouse.getEventDWheel();
+        if (wheel == 0)
+            return;
+        int mx = Mouse.getEventX() * gui.width / gui.mc.displayWidth;
+        if (mx > (gui.width / 2 + ConfigurationHandler.INSTANCE.getBrowserWidth() / 2 + (ResearchCategories.researchCategories.size() > BrowserPaging.getTabPerSide() ? 24 : 2))) {
+            if (wheel < 0)
+                listDisplayOffset++;
+            else
+                listDisplayOffset--;
+            if (listDisplayOffset > searchResults.size() - 20)
+                listDisplayOffset = searchResults.size() - 20;
+            if (listDisplayOffset < 0)
+                listDisplayOffset = 0;
         }
     }
 
@@ -218,7 +209,7 @@ public class ThaumonomiconIndexSearcher {
             event.gui.drawTexturedModalRect(thaumSearchField.xPosition - 2, thaumSearchField.yPosition + thaumSearchField.height - 4, 138, 158, thaumSearchField.width + 8, 2);
             event.gui.drawTexturedModalRect(thaumSearchField.xPosition + thaumSearchField.width + 6, thaumSearchField.yPosition - 4, 244, 136, 2, thaumSearchField.height + 2);
 
-            if ((searchResults == null || searchResults.isEmpty()) && !thaumSearchField.isFocused())
+            if (thaumSearchField.getText().isEmpty() && !thaumSearchField.isFocused())
                 event.gui.drawString(event.gui.mc.fontRenderer, StatCollector.translateToLocal("tc4tweaks.gui.search"), thaumSearchField.xPosition, thaumSearchField.yPosition, 0x777777);
             else
                 for (int i = 0; i < 20; i++)
@@ -236,7 +227,6 @@ public class ThaumonomiconIndexSearcher {
     public void onGuiOpen(GuiOpenEvent event) {
         if (thaumSearchField != null) {
             thaumSearchField = null;
-            mouseBuffer = null;
             Keyboard.enableRepeatEvents(false);
         }
     }

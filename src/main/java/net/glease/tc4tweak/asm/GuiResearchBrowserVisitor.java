@@ -17,7 +17,7 @@ class GuiResearchBrowserVisitor extends ClassVisitor {
     private static final String TARGET_INTERNAL_NAME = "thaumcraft/client/gui/GuiResearchBrowser";
 
     public GuiResearchBrowserVisitor(int api, ClassVisitor cv) {
-        super(api, cv);
+        super(api, new AddHandleMouseInputVisitor(api, cv));
     }
 
     private static boolean isMouseClickedMethod(String name) {
@@ -40,8 +40,9 @@ class GuiResearchBrowserVisitor extends ClassVisitor {
         } else if (isMouseClickedMethod(name) && "(III)V".equals(desc) ||
                 isDrawScreenMethod(name) && "(IIF)V".equals(desc)) {
             log.debug("Visiting {}{}", name, desc);
-            return new ConstantToDynamicReplacer(api, new ConstantToDynamicReplacer(api, new LimitResearchCategoryToPageVisitor(api, mv, 1), 9, "getTabPerSide"),
+            MethodVisitor visitor = new ConstantToDynamicReplacer(api, new ConstantToDynamicReplacer(api, new LimitResearchCategoryToPageVisitor(api, mv, 1), 9, "getTabPerSide"),
                     280, "getTabIconDistance");
+            return isMouseClickedMethod(name) ? new MouseClickedHeadInjector(api, visitor) : visitor;
         }
         return mv;
     }
@@ -59,6 +60,23 @@ class GuiResearchBrowserVisitor extends ClassVisitor {
                 super.visitMethodInsn(INVOKESTATIC, ASMCALLHOOK_INTERNAL_NAME, "getNewGuiMap" + side, "(I)I", false);
             }
             super.visitFieldInsn(opcode, owner, name, desc);
+        }
+    }
+
+    private static class MouseClickedHeadInjector extends MethodVisitor {
+        public MouseClickedHeadInjector(int api, MethodVisitor mv) {
+            super(api, mv);
+        }
+
+        @Override
+        public void visitCode() {
+            super.visitCode();
+            log.trace("Injecting onResearchBrowserMouseClicked callhook at head of mouseClicked");
+            super.visitVarInsn(ALOAD, 0);
+            super.visitVarInsn(ILOAD, 1);
+            super.visitVarInsn(ILOAD, 2);
+            super.visitVarInsn(ILOAD, 3);
+            super.visitMethodInsn(INVOKESTATIC, ASMCALLHOOK_INTERNAL_NAME, "onResearchBrowserMouseClicked", "(L" + TARGET_INTERNAL_NAME + ";III)V", false);
         }
     }
 
