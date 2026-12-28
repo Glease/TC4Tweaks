@@ -2,6 +2,8 @@ package net.glease.tc4tweak.asm;
 
 import java.io.File;
 import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -9,6 +11,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map.Entry;
 import java.util.Queue;
+import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -624,6 +627,35 @@ public class ASMCallhookServer {
             return InfusionRecipeGetOutput.getOutput(thiz, input, (ItemStack) output);
         }
         return output;
+    }
+
+    private static MethodHandle mobsInfoNextIntHandle;
+
+    /**
+     * Replacement for Mobs-Info's {@code RandomComparison#nextInt} call sites in
+     * {@code TileInfusionMatrix#craftCycle}. Restores the {@code Math#max(1, bound)} guard
+     * we apply to plain {@code Random#nextInt(int)} calls there.
+     */
+    @Callhook(adder = TileInfusionMatrixVisitor.class, module = ASMConstants.Modules.Bugfix)
+    public static int nextIntClamped(Random random, int bound, int threshold, int comparison) {
+        int clampedBound = Math.max(1, bound);
+        MethodHandle handle = mobsInfoNextIntHandle;
+        if (handle == null) {
+            try {
+                Class<?> clazz = Class.forName("com.kuba6000.mobsinfo.api.RandomComparison");
+                handle = MethodHandles.lookup().findStatic(clazz, "nextInt",
+                        MethodType.methodType(int.class, Random.class, int.class, int.class, int.class));
+                mobsInfoNextIntHandle = handle;
+            } catch (Throwable t) {
+                log.warn("Cannot resolve Mobs-Info RandomComparison#nextInt; falling back to Random#nextInt", t);
+                return random.nextInt(clampedBound);
+            }
+        }
+        try {
+            return (int) handle.invokeExact(random, clampedBound, threshold, comparison);
+        } catch (Throwable t) {
+            throw new RuntimeException("Failed to delegate to Mobs-Info RandomComparison#nextInt", t);
+        }
     }
 
     @Callhook(adder = AIHarvestCropsVisitor.class, module = ASMConstants.Modules.Bugfix)

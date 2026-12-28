@@ -9,6 +9,7 @@ import static net.glease.tc4tweak.asm.TC4Transformer.log;
 import static org.objectweb.asm.Opcodes.*;
 
 class TileInfusionMatrixVisitor extends ClassVisitor {
+    private static final String MOBSINFO_RANDOM_COMPARISON = "com/kuba6000/mobsinfo/api/RandomComparison";
 
     public TileInfusionMatrixVisitor(int api, ClassVisitor cv) {
         super(api, cv);
@@ -40,6 +41,13 @@ class TileInfusionMatrixVisitor extends ClassVisitor {
                 log.trace("Injecting Math#max before Random#nextInt calls in CraftCycle()");
                 mv.visitInsn(Opcodes.ICONST_1);
                 mv.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Math", "max", "(II)I", false);
+            } else if(opcode == Opcodes.INVOKESTATIC && owner.equals(MOBSINFO_RANDOM_COMPARISON) && name.equals("nextInt") && desc.equals("(Ljava/util/Random;III)I") && !itf) {
+                // inter mod compatibility
+                // Mobs-Info's RandomComparisonTransformer runs first and redirect some nextInt calls to his bridge.
+                // We will do a special case here that does the clamps then delegates to his method.
+                log.trace("Clamping bound of Mobs-Info RandomComparison#nextInt call in craftCycle()");
+                mv.visitMethodInsn(Opcodes.INVOKESTATIC, ASMCALLHOOKSERVER_INTERNAL_NAME, "nextIntClamped", "(Ljava/util/Random;III)I", false);
+                return;
             }
             super.visitMethodInsn(opcode, owner, name, desc, itf);
         }
