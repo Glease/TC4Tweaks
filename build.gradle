@@ -88,6 +88,20 @@ repositories {
                 includeGroup('net.glease')
         }
     }
+    exclusiveContent {
+        forRepository {
+            maven {
+                name = 'glease-mirror'
+                url = 'https://maven.glease.net/repos/releases/'
+            }
+        }
+        filter {
+            // GTNH Maven prunes old releases without notice, so the NEI build we depend on (and its
+            // transitive CodeChickenCore dependency) are mirrored here.
+            includeModule('com.github.GTNewHorizons', 'NotEnoughItems')
+            includeModule('com.github.GTNewHorizons', 'CodeChickenCore')
+        }
+    }
     if (isSnapshot) {
         exclusiveContent {
             forRepository {
