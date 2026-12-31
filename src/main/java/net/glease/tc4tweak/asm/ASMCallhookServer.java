@@ -4,6 +4,7 @@ import java.io.File;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -31,6 +32,7 @@ import net.glease.tc4tweak.modules.infusionRecipe.InfusionRecipeGetOutput;
 import net.glease.tc4tweak.modules.manaBean.GolemPlantManaBeanFix;
 import net.glease.tc4tweak.modules.objectTag.GetObjectTags;
 import net.glease.tc4tweak.modules.visrelay.SavedLinkHandler;
+import net.glease.tc4tweak.modules.visrelay.VisNetCycleGuard;
 import net.glease.tc4tweak.modules.visrelay.VisNetLookup;
 import net.glease.tc4tweak.network.NetworkedConfiguration;
 import net.glease.tc4tweak.network.TileHoleSyncPacket;
@@ -217,6 +219,31 @@ public class ASMCallhookServer {
     @Callhook(adder = VisNetHandlerVisitor.class, module = ASMConstants.Modules.Optimization)
     public static void calculateNearbyNodes(World world, int x, int y, int z) {
         VisNetLookup.calculateNearbyNodes(world, x, y, z);
+    }
+
+    @Callhook(adder = VisNetHandlerVisitor.class, module = ASMConstants.Modules.Optimization)
+    public static ArrayList<WeakReference<TileVisNode>> getAllChildren(TileVisNode child, ArrayList<WeakReference<TileVisNode>> list, TileVisNode parent) {
+        return VisNetLookup.getAllChildren(child, list, parent);
+    }
+
+    @Callhook(adder = TileVisNodeVisitor.class, module = ASMConstants.Modules.Bugfix)
+    public static WeakReference<TileVisNode> getRootSource(TileVisNode parent, TileVisNode self) {
+        return VisNetCycleGuard.getRootSource(parent, self);
+    }
+
+    @Callhook(adder = TileVisNodeVisitor.class, module = ASMConstants.Modules.Bugfix)
+    public static int consumeVis(TileVisNode parent, Aspect aspect, int vis, TileVisNode self) {
+        return VisNetCycleGuard.consumeVis(parent, aspect, vis, self);
+    }
+
+    @Callhook(adder = TileVisNodeVisitor.class, module = ASMConstants.Modules.Bugfix)
+    public static boolean removeThisNodeEnter(TileVisNode self) {
+        return VisNetCycleGuard.removeThisNodeEnter(self);
+    }
+
+    @Callhook(adder = TileVisNodeVisitor.class, module = ASMConstants.Modules.Bugfix)
+    public static void removeThisNodeExit(TileVisNode self) {
+        VisNetCycleGuard.removeThisNodeExit(self);
     }
 
     @Callhook(adder = VisNetHandlerVisitor.class, module = ASMConstants.Modules.Optimization)

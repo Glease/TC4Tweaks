@@ -4,6 +4,7 @@ import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 
 import static net.glease.tc4tweak.asm.ASMConstants.ASMCALLHOOKSERVER_INTERNAL_NAME;
 import static net.glease.tc4tweak.asm.ASMUtils.arrayAppend;
@@ -31,6 +32,18 @@ class TileVisNodeVisitor extends ClassVisitor {
     @Override
     public MethodVisitor visitMethod(int access, String name, String desc, String signature, String[] exceptions) {
         MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
+        if ("getRootSource".equals(name) && "()Ljava/lang/ref/WeakReference;".equals(desc)) {
+            log.debug("Visiting {}{}", name, desc);
+            return new GetRootSourceVisitor(api, mv, this.name);
+        }
+        if ("consumeVis".equals(name) && "(Lthaumcraft/api/aspects/Aspect;I)I".equals(desc)) {
+            log.debug("Visiting {}{}", name, desc);
+            return new ConsumeVisVisitor(api, mv, this.name);
+        }
+        if ("removeThisNode".equals(name) && "()V".equals(desc)) {
+            log.debug("Visiting {}{}", name, desc);
+            return new RemoveThisNodeVisitor(api, mv, this.name);
+        }
         if ("func_145845_h".equals(name) || "updateEntity".equals(name)) {
             return new UpdateEntityVisitor(api, mv);
         }
@@ -96,6 +109,98 @@ class TileVisNodeVisitor extends ClassVisitor {
         super.visitEnd();
     }
     
+    private static class GetRootSourceVisitor extends MethodVisitor {
+        private final String className;
+
+        public GetRootSourceVisitor(int api, MethodVisitor mv, String className) {
+            super(api, mv);
+            this.className = className;
+        }
+
+        @Override
+        public void visitMethodInsn(int opcode, String owner, String name, String desc, boolean itf) {
+            if (opcode == INVOKEVIRTUAL && className.equals(owner) && "getRootSource".equals(name)
+                    && "()Ljava/lang/ref/WeakReference;".equals(desc)) {
+                mv.visitVarInsn(ALOAD, 0);
+                ASMUtils.writeRedirect(mv, ASMCALLHOOKSERVER_INTERNAL_NAME, "getRootSource", className, name, desc,
+                        Type.getObjectType(className));
+            } else {
+                super.visitMethodInsn(opcode, owner, name, desc, itf);
+            }
+        }
+    }
+
+    private static class ConsumeVisVisitor extends MethodVisitor {
+        private final String className;
+
+        public ConsumeVisVisitor(int api, MethodVisitor mv, String className) {
+            super(api, mv);
+            this.className = className;
+        }
+
+        @Override
+        public void visitMethodInsn(int opcode, String owner, String name, String desc, boolean itf) {
+            if (opcode == INVOKEVIRTUAL && className.equals(owner) && "consumeVis".equals(name)
+                    && "(Lthaumcraft/api/aspects/Aspect;I)I".equals(desc)) {
+                mv.visitVarInsn(ALOAD, 0);
+                ASMUtils.writeRedirect(mv, ASMCALLHOOKSERVER_INTERNAL_NAME, "consumeVis", className, name, desc,
+                        Type.getObjectType(className));
+            } else {
+                super.visitMethodInsn(opcode, owner, name, desc, itf);
+            }
+        }
+
+        @Override
+        public void visitMaxs(int maxStack, int maxLocals) {
+            super.visitMaxs(Math.max(maxStack, 4), maxLocals);
+        }
+    }
+
+    private static class RemoveThisNodeVisitor extends MethodVisitor {
+        private final String className;
+        private final Label tryStart = new Label();
+        private final Label tryEnd = new Label();
+        private final Label handler = new Label();
+
+        public RemoveThisNodeVisitor(int api, MethodVisitor mv, String className) {
+            super(api, mv);
+            this.className = className;
+        }
+
+        @Override
+        public void visitCode() {
+            super.visitCode();
+            super.visitTryCatchBlock(tryStart, tryEnd, handler, null);
+            log.trace("Injecting removeThisNode cycle guard");
+            super.visitVarInsn(ALOAD, 0);
+            super.visitMethodInsn(INVOKESTATIC, ASMCALLHOOKSERVER_INTERNAL_NAME, "removeThisNodeEnter", "(L" + className + ";)Z", false);
+            super.visitJumpInsn(IFNE, tryStart);
+            super.visitInsn(RETURN);
+            super.visitLabel(tryStart);
+            super.visitFrame(F_FULL, 1, new Object[]{className}, 0, null);
+        }
+
+        @Override
+        public void visitInsn(int opcode) {
+            if (opcode == RETURN) {
+                super.visitVarInsn(ALOAD, 0);
+                super.visitMethodInsn(INVOKESTATIC, ASMCALLHOOKSERVER_INTERNAL_NAME, "removeThisNodeExit", "(L" + className + ";)V", false);
+            }
+            super.visitInsn(opcode);
+        }
+
+        @Override
+        public void visitMaxs(int maxStack, int maxLocals) {
+            super.visitLabel(tryEnd);
+            super.visitLabel(handler);
+            super.visitFrame(F_FULL, 1, new Object[]{className}, 1, new Object[]{"java/lang/Throwable"});
+            super.visitVarInsn(ALOAD, 0);
+            super.visitMethodInsn(INVOKESTATIC, ASMCALLHOOKSERVER_INTERNAL_NAME, "removeThisNodeExit", "(L" + className + ";)V", false);
+            super.visitInsn(ATHROW);
+            super.visitMaxs(Math.max(maxStack, 2), maxLocals);
+        }
+    }
+
     private static class UpdateEntityVisitor extends MethodVisitor {
         private int state;
 

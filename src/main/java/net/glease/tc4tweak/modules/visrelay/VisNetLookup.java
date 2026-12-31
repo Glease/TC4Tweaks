@@ -3,6 +3,8 @@ package net.glease.tc4tweak.modules.visrelay;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Set;
 
 import gnu.trove.set.hash.TLongHashSet;
 import net.minecraft.world.World;
@@ -29,20 +31,31 @@ public class VisNetLookup {
     }
 
     public static ArrayList<Object[]> findClosestNodes(TileVisNode target, TileVisNode parent, ArrayList<Object[]> in) {
-        findClosestNodes(target, parent, in, new TLongHashSet());
+        findClosestNodes(target, parent, in, new TLongHashSet(), VisNetCycleGuard.newIdentitySet());
         return in;
     }
 
-    private static void findClosestNodes(TileVisNode target, TileVisNode parent, ArrayList<Object[]> in, TLongHashSet visited) {
+    private static void findClosestNodes(TileVisNode target, TileVisNode parent, ArrayList<Object[]> in, TLongHashSet visited, Set<TileVisNode> path) {
         if (visited.size() > 512 || !visited.add(pack(parent.xCoord, parent.yCoord, parent.zCoord))) return;
-        for (WeakReference<TileVisNode> ref : parent.getChildren()) {
+        path.add(parent);
+        Iterator<WeakReference<TileVisNode>> children = parent.getChildren().iterator();
+        while (children.hasNext()) {
+            WeakReference<TileVisNode> ref = children.next();
             TileVisNode child = ref.get();
             if (child != null && !child.equals(target) && !child.equals(parent)) {
                 float r2 = inRange(child.xCoord, child.yCoord, child.zCoord, target.xCoord, target.yCoord, target.zCoord, target.getRange());
                 if (r2 > 0) in.add(new Object[]{child, r2});
-                findClosestNodes(target, child, in, visited);
+                if (visited.contains(pack(child.xCoord, child.yCoord, child.zCoord))) {
+                    if (path.contains(child)) {
+                        children.remove();
+                        VisNetCycleGuard.breakCycle(path);
+                    }
+                } else {
+                    findClosestNodes(target, child, in, visited, path);
+                }
             }
         }
+        path.remove(parent);
     }
 
     public static void calculateNearbyNodes(World world, int x, int y, int z) {
@@ -61,9 +74,38 @@ public class VisNetLookup {
         SetParentHelper.nearbyNodes.put(new WorldCoordinates(x, y, z, world.provider.dimensionId), cn);
     }
 
+    // VisNetHandler.getAllChildren, entered through the redirected recursive call
+    public static ArrayList<WeakReference<TileVisNode>> getAllChildren(TileVisNode child, ArrayList<WeakReference<TileVisNode>> list, TileVisNode parent) {
+        Set<TileVisNode> path = VisNetCycleGuard.newIdentitySet();
+        path.add(parent);
+        getAllChildren(child, list, path);
+        return list;
+    }
+
+    private static void getAllChildren(TileVisNode parent, ArrayList<WeakReference<TileVisNode>> list, Set<TileVisNode> path) {
+        if (!path.add(parent)) {
+            VisNetCycleGuard.breakCycle(path);
+            return;
+        }
+        for (WeakReference<TileVisNode> ref : parent.getChildren()) {
+            TileVisNode child = ref.get();
+            if (child != null && child.getWorldObj() != null && VisNetHandler.isChunkLoaded(child.getWorldObj(), child.xCoord, child.zCoord)) {
+                if (path.contains(child)) {
+                    // Do not touch the children list here: the outer vanilla loop may be iterating it.
+                    VisNetCycleGuard.breakCycle(path);
+                    continue;
+                }
+                list.add(ref);
+                getAllChildren(child, list, path);
+            }
+        }
+        path.remove(parent);
+    }
+
     // VisNetHandler.getAllChildren + result loop
     private static class ClosestNodeSearch {
         final int x, y, z;
+        final Set<TileVisNode> path = VisNetCycleGuard.newIdentitySet();
         TileVisNode closest;
         float dist = Float.MAX_VALUE;
 
@@ -81,13 +123,22 @@ public class VisNetLookup {
         }
 
         void visitChildren(TileVisNode parent) {
-            for (WeakReference<TileVisNode> ref : parent.getChildren()) {
+            path.add(parent);
+            Iterator<WeakReference<TileVisNode>> children = parent.getChildren().iterator();
+            while (children.hasNext()) {
+                WeakReference<TileVisNode> ref = children.next();
                 TileVisNode child = ref.get();
                 if (child != null && child.getWorldObj() != null && VisNetHandler.isChunkLoaded(child.getWorldObj(), child.xCoord, child.zCoord)) {
+                    if (path.contains(child)) {
+                        children.remove();
+                        VisNetCycleGuard.breakCycle(path);
+                        continue;
+                    }
                     offer(child, inRange(child.xCoord, child.yCoord, child.zCoord, x, y, z, child.getRange()));
                     visitChildren(child);
                 }
             }
+            path.remove(parent);
         }
     }
 }
